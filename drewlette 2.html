@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Drewlette — Suspense Name Picker</title>
+<style>
+  :root{
+    --bg:#0b0f1a;
+    --panel:#131a2a;
+    --panel-2:#0f1625;
+    --accent:#8ae6ff;
+    --accent-2:#ffd166;
+    --ok:#72f1b8;
+    --danger:#ff6b6b;
+    --muted:#9fb3c8;
+    --white:#f5f7fb;
+  }
+  html,body{height:100%;margin:0;background:radial-gradient(1200px 800px at 70% -10%, #1b2540, var(--bg));color:var(--white);font-family:system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";}
+
+  .app{display:grid;grid-template-columns:320px 1fr;gap:16px;min-height:100%;padding:16px;box-sizing:border-box;}
+  @media (max-width:960px){ .app{grid-template-columns:1fr;} }
+
+  /* Left: roster & settings */
+  .side{
+    display:flex; flex-direction:column; gap:16px;
+  }
+  .card{
+    background:linear-gradient(180deg, var(--panel), var(--panel-2));
+    border:1px solid rgba(255,255,255,.06);
+    border-radius:16px; padding:14px 14px 10px;
+    box-shadow:0 10px 24px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  .card h2{margin:0 0 10px;font-size:16px;letter-spacing:.4px;color:var(--muted);text-transform:uppercase}
+  .row{display:grid;grid-template-columns:1.2fr .8fr 54px 28px;gap:8px;align-items:center;margin-bottom:8px}
+  .row input[type="text"]{width:100%;padding:8px 10px;border-radius:10px;background:#0c1424;border:1px solid rgba(255,255,255,.08);color:var(--white);outline:none}
+  .row input[type="number"]{width:100%;padding:8px 10px;border-radius:10px;background:#0c1424;border:1px solid rgba(255,255,255,.08);color:var(--white);outline:none;-moz-appearance:textfield}
+  .row input[type="number"]::-webkit-outer-spin-button,
+  .row input[type="number"]::-webkit-inner-spin-button{ -webkit-appearance: none; margin:0; }
+  .row .toggle{display:flex;justify-content:center}
+  .btn, button{
+    appearance:none;border:none;border-radius:12px;padding:10px 14px;
+    background:linear-gradient(180deg, #1e2a48, #152139);
+    color:var(--white);cursor:pointer;font-weight:600;letter-spacing:.2px;
+    border:1px solid rgba(255,255,255,.08);
+    box-shadow:0 6px 18px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.05);
+    transition:transform .06s ease, filter .2s ease, box-shadow .2s ease;
+  }
+  .btn:active{ transform: translateY(1px) }
+  .btn.primary{ background:linear-gradient(180deg, #23425c, #17324b); border-color:#2f5e7c }
+  .btn.success{ background:linear-gradient(180deg, #1f513d, #123a2a); border-color:#2a7b5d }
+  .btn.warn{ background:linear-gradient(180deg, #5a3a18, #3c280f); border-color:#9a6a2f }
+  .btn.ghost{ background:transparent; border:1px dashed rgba(255,255,255,.18) }
+
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .tiny{font-size:12px;color:var(--muted);margin-top:6px}
+
+  /* Right: stage & animations */
+  .stage-card{ position:relative; overflow:hidden; }
+  .stage{
+    position:relative; min-height:520px; display:flex; align-items:center; justify-content:center;
+    border-radius:12px; background:
+      radial-gradient(800px 480px at 50% -120px, rgba(255,255,255,.08), transparent),
+      linear-gradient(180deg, rgba(255,255,255,.02), transparent 120px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.03) 0 1px, transparent 1px 4px),
+      #0a0f1a;
+  }
+  .marquee{
+    position:absolute; top:0; left:0; right:0; height:52px; overflow:hidden;
+    background:linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.02));
+    border-bottom:1px solid rgba(255,255,255,.06);
+    display:flex; align-items:center; gap:20px; padding:0 10px;
+  }
+  .ticker{white-space:nowrap; animation:ticker 20s linear infinite; opacity:.9}
+  @keyframes ticker{ from{ transform:translateX(0) } to{ transform:translateX(-50%) } }
+
+  .board{ text-align:center; }
+  .big{
+    font-size:56px; font-weight:800; letter-spacing:.5px;
+    text-shadow:0 6px 24px rgba(0,0,0,.45), 0 0 40px rgba(138,230,255,.12);
+  }
+  .name-reel{
+    font-size:42px; font-weight:800;
+    padding:18px 28px; border-radius:16px; margin-top:18px;
+    background:linear-gradient(180deg, #1a2440, #101a30);
+    border:1px solid rgba(255,255,255,.08);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 18px 40px rgba(0,0,0,.35);
+    min-width:60%; margin-left:auto;margin-right:auto;
+  }
+  .countdown{
+    font-size:128px; font-weight:900; letter-spacing:-1px;
+    filter:drop-shadow(0 10px 24px rgba(0,0,0,.6));
+    animation:pop .8s ease forwards;
+  }
+  @keyframes pop{
+    0%{ transform:scale(.6); opacity:0 }
+    60%{ transform:scale(1.15); opacity:1 }
+    100%{ transform:scale(1); }
+  }
+
+  .picked{
+    font-size:64px; font-weight:900; margin-top:24px;
+    color:var(--accent); text-shadow:0 0 60px rgba(138,230,255,.3);
+    animation:glow 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes glow{
+    from{ text-shadow:0 0 18px rgba(138,230,255,.25) }
+    to{ text-shadow:0 0 40px rgba(138,230,255,.55) }
+  }
+  .vs{
+    margin-top:22px; font-size:24px; letter-spacing:3px; color:var(--muted);
+  }
+  .matchup{ display:flex; gap:18px; justify-content:center; align-items:center; margin-top:14px; flex-wrap:wrap }
+  .chip{
+    font-weight:800; font-size:26px; padding:12px 18px; border-radius:12px;
+    background:linear-gradient(180deg, #26334f, #18233a);
+    border:1px solid rgba(255,255,255,.09);
+  }
+
+  .settings-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px }
+  .settings-grid label{ font-size:12px; color:var(--muted) }
+  .settings-grid input{ width:100%; padding:8px 10px; border-radius:10px; background:#0c1424; border:1px solid rgba(255,255,255,.08); color:var(--white); }
+
+  .footer-bar{ display:flex; justify-content:space-between; align-items:center; margin-top:10px; gap:8px; flex-wrap:wrap }
+  .right-actions{ display:flex; gap:8px; flex-wrap:wrap }
+
+  canvas#confetti{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+
+  .note{ font-size:12px; color:var(--muted); margin-top:6px }
+  .sep{ height:1px; background:rgba(255,255,255,.08); margin:10px 0 }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Left column: Roster + Settings -->
+  <div class="side">
+    <div class="card" id="rosterCard">
+      <h2>Players & Weights</h2>
+      <div id="rosterRows"></div>
+      <div class="toolbar">
+        <button class="btn ghost" id="addRowBtn">+ Add player</button>
+        <button class="btn" id="shuffleActiveBtn" title="Toggle everyone active">Toggle all active</button>
+        <button class="btn warn" id="clearBtn">Clear all</button>
+      </div>
+      <div class="tiny">Tip: higher <b>Weight</b> = more likely to be picked. Toggle players to include/exclude per round.</div>
+      <div class="sep"></div>
+      <div class="toolbar">
+        <button class="btn" id="exportBtn">Export list</button>
+        <button class="btn" id="importBtn">Import list</button>
+        <button class="btn" id="saveBtn">Save</button>
+        <span class="tiny" id="saveNote"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Settings</h2>
+      <div class="settings-grid">
+        <div>
+          <label>Countdown (per pick) sec</label>
+          <input type="number" id="countdownSec" min="0" max="10" value="3">
+        </div>
+        <div>
+          <label>Spin duration (ms)</label>
+          <input type="number" id="spinMs" min="600" max="6000" step="100" value="2600">
+        </div>
+        <div>
+          <label>Spin intensity (1–10)</label>
+          <input type="number" id="intensity" min="1" max="10" value="7">
+        </div>
+        <div>
+          <label>Final chug countdown sec</label>
+          <input type="number" id="finalSec" min="0" max="15" value="5">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right column: Stage -->
+  <div class="card stage-card">
+    <div class="marquee"><div class="ticker" id="ticker"></div></div>
+    <canvas id="confetti"></canvas>
+    <div class="stage">
+      <div class="board" style="width:100%;padding:24px;">
+        <div class="big">Drewlette</div>
+        <div id="status" class="tiny" style="margin-top:6px;">Set your players, then press <b>Start Round</b>.</div>
+        <div id="reel" class="name-reel">—</div>
+
+        <div id="pickedWrap"></div>
+        <div id="vs" class="vs" style="display:none;">CHALLENGERS</div>
+        <div id="matchup" class="matchup"></div>
+
+        <div class="footer-bar">
+          <div class="note">Weighted, no-duplicate picks each round. First pick is removed before drawing the second.</div>
+          <div class="right-actions">
+            <button class="btn primary" id="startBtn">Start Round</button>
+            <button class="btn success" id="finalBtn" disabled>Final Countdown</button>
+            <button class="btn" id="resetBtn">Reset</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* --------------------------- State & Utilities --------------------------- */
+const rosterRows = document.getElementById('rosterRows');
+const addRowBtn = document.getElementById('addRowBtn');
+const clearBtn = document.getElementById('clearBtn');
+const shuffleActiveBtn = document.getElementById('shuffleActiveBtn');
+const exportBtn = document.getElementById('exportBtn');
+const importBtn = document.getElementById('importBtn');
+const saveBtn = document.getElementById('saveBtn');
+const saveNote = document.getElementById('saveNote');
+
+const startBtn = document.getElementById('startBtn');
+const finalBtn = document.getElementById('finalBtn');
+const resetBtn = document.getElementById('resetBtn');
+
+const reel = document.getElementById('reel');
+const statusEl = document.getElementById('status');
+const pickedWrap = document.getElementById('pickedWrap');
+const matchup = document.getElementById('matchup');
+const vs = document.getElementById('vs');
+const ticker = document.getElementById('ticker');
+
+const countdownSec = document.getElementById('countdownSec');
+const spinMs = document.getElementById('spinMs');
+const intensity = document.getElementById('intensity');
+const finalSec = document.getElementById('finalSec');
+
+let firstPick = null, secondPick = null;
+let spinning = false;
+
+function sampleWeighted(items){
+  // items: [{name, weight}]
+  const total = items.reduce((s,i)=>s + Math.max(0, Number(i.weight||0)), 0);
+  if(total <= 0) return null;
+  let r = Math.random() * total;
+  for(const it of items){
+    r -= Math.max(0, Number(it.weight||0));
+    if(r <= 0){ return it; }
+  }
+  return items[items.length-1] || null;
+}
+function getActivePlayers(){
+  const rows = [...rosterRows.querySelectorAll('.row')];
+  return rows.map(row => ({
+    name: row.querySelector('.name').value.trim(),
+    weight: Number(row.querySelector('.weight').value),
+    active: row.querySelector('.active').checked,
+    row
+  })).filter(r => r.name);
+}
+function activePool(excludeName=null){
+  const items = getActivePlayers().filter(p => p.active && p.name !== excludeName);
+  return items;
+}
+function setStatus(msg){ statusEl.textContent = msg; }
+function sleep(ms){ return new Promise(r=>setTimeout(r, ms)); }
+
+/* ------------------------------ UI Builders ------------------------------ */
+function makeRow(name='', weight=1, active=true){
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = `
+    <input class="name" type="text" placeholder="Name" value="${name}">
+    <input class="weight" type="number" min="0" max="99" value="${weight}">
+    <div class="toggle"><input class="active" type="checkbox" ${active?'checked':''} title="Active this round"></div>
+    <button class="btn" title="Remove">×</button>
+  `;
+  row.querySelector('button').addEventListener('click', ()=> row.remove());
+  rosterRows.appendChild(row);
+}
+function seedDefault(){
+  const saved = localStorage.getItem('drewlette_roster');
+  if(saved){
+    try{
+      const arr = JSON.parse(saved);
+      arr.forEach(p => makeRow(p.name, p.weight, p.active ?? true));
+      return;
+    }catch{}
+  }
+  ['James','Emma','Stephen','Ellen','Jones','Maggie','Chris','Priya','Alex','Taylor']
+    .forEach(n => makeRow(n, 1, true));
+}
+function refreshTicker(){
+  const names = getActivePlayers().map(p=>`${p.name} (${p.weight})`);
+  const text = names.length ? names.join(' • ') : 'Add players to begin';
+  // duplicate for seamless loop
+  ticker.innerHTML = `${text} • ${text} • ${text}`;
+}
+
+/* ------------------------------ Animations ------------------------------- */
+async function doCountdown(nSeconds, label=''){
+  if(nSeconds <= 0) return;
+  for(let n = nSeconds; n >= 1; n--){
+    reel.innerHTML = `<div class="countdown">${n}</div>`;
+    if(label){
+      setStatus(label);
+    }
+    await sleep(1000);
+  }
+}
+async function spinToTarget(pool, targetName, durationMs, intensityLevel){
+  // Show rapid changing names that slow down (ease-out)
+  const names = pool.map(p=>p.name);
+  const steps = Math.max(20, Math.floor((durationMs/40) * (0.5 + intensityLevel/10)));
+  let t = 0;
+  const start = performance.now();
+  while(true){
+    const now = performance.now();
+    const elapsed = now - start;
+    const progress = Math.min(1, elapsed / durationMs);
+    // ease-out curve
+    const interval = 40 + 660 * Math.pow(progress, 2);
+    const idx = Math.floor(Math.random() * names.length);
+    reel.textContent = names[idx];
+    await sleep(interval);
+    t++;
+    if(progress >= 1) break;
+  }
+  reel.textContent = targetName;
+}
+function confettiBurst(){
+  const canvas = document.getElementById('confetti');
+  const ctx = canvas.getContext('2d');
+  const rect = canvas.getBoundingClientRect();
+  const DPR = window.devicePixelRatio || 1;
+  canvas.width = rect.width * DPR;
+  canvas.height = rect.height * DPR;
+  ctx.scale(DPR, DPR);
+
+  const pieces = [];
+  const colors = ['#8ae6ff','#ffd166','#72f1b8','#ff6b6b','#d6b3ff'];
+  const count = 180;
+  for(let i=0;i<count;i++){
+    pieces.push({
+      x: canvas.width/DPR/2, y: canvas.height/DPR/2 - 40,
+      vx: (Math.random()*2-1)*6, vy: (Math.random()*-8)-4,
+      g: 0.18 + Math.random()*0.05,
+      s: 4 + Math.random()*4,
+      r: Math.random()*Math.PI,
+      vr: (Math.random()*2-1)*0.2,
+      c: colors[i%colors.length],
+      life: 60 + Math.random()*40
+    });
+  }
+  let frame = 0;
+  function tick(){
+    ctx.clearRect(0,0,canvas.width/DPR,canvas.height/DPR);
+    pieces.forEach(p=>{
+      p.vy += p.g;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.r += p.vr;
+      p.life--;
+      ctx.save();
+      ctx.translate(p.x,p.y);
+      ctx.rotate(p.r);
+      ctx.fillStyle = p.c;
+      ctx.fillRect(-p.s/2,-p.s/2,p.s,p.s);
+      ctx.restore();
+    });
+    frame++;
+    if(frame < 150) requestAnimationFrame(tick);
+  }
+  tick();
+}
+
+/* ------------------------------ Round Logic ------------------------------ */
+async function pickOne(excludeName=null){
+  const pool = activePool(excludeName);
+  if(pool.length === 0) return {error:'No eligible players'};
+  // choose target with weight
+  const target = sampleWeighted(pool);
+  if(!target) return {error:'Weights are zero'};
+  // spin animation to target
+  const ms = Number(spinMs.value);
+  const inten = Number(intensity.value);
+  await spinToTarget(pool, target.name, ms, inten);
+  return {name: target.name};
+}
+async function runRound(){
+  if(spinning) return;
+  firstPick = null; secondPick = null;
+  matchup.innerHTML = ''; vs.style.display = 'none'; finalBtn.disabled = true;
+  const actives = activePool();
+  if(actives.length < 2){ setStatus('Need at least 2 active players.'); return; }
+
+  try{
+    spinning = true;
+    setStatus('Get ready for the first pick...');
+    await doCountdown(Number(countdownSec.value), 'First pick in...');
+    setStatus('Spinning for the first challenger...');
+    const p1 = await pickOne(null);
+    if(p1.error) throw new Error(p1.error);
+    confettiBurst();
+    firstPick = p1.name;
+    pickedWrap.innerHTML = `<div class="picked">First Challenger: ${firstPick}</div>`;
+
+    await sleep(700);
+    setStatus('Second pick coming up...');
+    await doCountdown(Number(countdownSec.value), 'Second pick in...');
+    setStatus('Spinning for the second challenger...');
+    const p2 = await pickOne(firstPick);
+    if(p2.error) throw new Error(p2.error);
+    confettiBurst();
+    secondPick = p2.name;
+
+    vs.style.display = 'block';
+    matchup.innerHTML = `
+      <div class="chip">${firstPick}</div>
+      <div class="chip">vs</div>
+      <div class="chip">${secondPick}</div>
+    `;
+    setStatus('Challengers locked. Start final countdown when ready!');
+    finalBtn.disabled = false;
+  }catch(err){
+    setStatus('Error: ' + err.message);
+  }finally{
+    spinning = false;
+  }
+}
+async function finalCountdown(){
+  finalBtn.disabled = true;
+  const n = Number(finalSec.value);
+  setStatus('Final countdown to the chug off!');
+  await doCountdown(n, 'Chug off in...');
+  reel.innerHTML = `<div class="countdown" style="color:var(--ok);">GO!</div>`;
+  confettiBurst();
+  await sleep(1200);
+  setStatus('May the swiftest chugger win 🥤🎉');
+}
+
+/* ------------------------------ Event Wiring ----------------------------- */
+addRowBtn.addEventListener('click', ()=>{ makeRow('', 1, true); refreshTicker(); });
+clearBtn.addEventListener('click', ()=>{ rosterRows.innerHTML=''; refreshTicker(); });
+shuffleActiveBtn.addEventListener('click', ()=>{
+  const rows = rosterRows.querySelectorAll('.row .active');
+  const allOn = [...rows].every(ch=>ch.checked);
+  rows.forEach(ch=> ch.checked = !allOn);
+  refreshTicker();
+});
+startBtn.addEventListener('click', runRound);
+finalBtn.addEventListener('click', finalCountdown);
+resetBtn.addEventListener('click', ()=>{
+  firstPick=null; secondPick=null;
+  pickedWrap.innerHTML=''; matchup.innerHTML=''; vs.style.display='none';
+  reel.textContent = '—'; setStatus('Reset. Press Start Round to play again.');
+});
+
+rosterRows.addEventListener('input', (e)=>{ if(e.target.matches('.name,.weight,.active')) refreshTicker(); });
+
+exportBtn.addEventListener('click', ()=>{
+  const data = getActivePlayers().map(p=>({name:p.name, weight:p.weight, active:p.active}));
+  const payload = JSON.stringify(data, null, 2);
+  navigator.clipboard.writeText(payload).then(()=>{
+    setStatus('Exported to clipboard.');
+  });
+});
+importBtn.addEventListener('click', ()=>{
+  const json = prompt('Paste the JSON roster exported earlier:');
+  if(!json) return;
+  try{
+    const arr = JSON.parse(json);
+    rosterRows.innerHTML='';
+    arr.forEach(p=> makeRow(p.name ?? '', Number(p.weight ?? 1), !!p.active));
+    refreshTicker(); setStatus('Imported roster.');
+  }catch{
+    alert('Invalid JSON.');
+  }
+});
+saveBtn.addEventListener('click', ()=>{
+  const data = getActivePlayers().map(p=>({name:p.name, weight:p.weight, active:p.active}));
+  localStorage.setItem('drewlette_roster', JSON.stringify(data));
+  saveNote.textContent = 'Saved ✓';
+  setTimeout(()=> saveNote.textContent = '', 1600);
+});
+
+/* ------------------------------ Bootstrap -------------------------------- */
+seedDefault();
+refreshTicker();
+setStatus('Set names, weights, and who’s active. Then click Start Round.');
+</script>
+</body>
+</html>
